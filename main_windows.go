@@ -1,0 +1,129 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+)
+
+const version = "0.1.0-alpha.1"
+const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
+	"  procbox run --name web [--port 5173] -- npm run dev\n" +
+	"  procbox status [name] [--json]\n" +
+	"  procbox logs NAME [--json]\n" +
+	"  procbox stop NAME [--id RUN_ID] [--force] [--verify] [--json]\n\n" +
+	"run stays in the foreground. Use a second terminal in the same Git worktree.\n" +
+	"stop always verifies the job and any declared TCP port. --force permits\n" +
+	"termination of remaining job members after a console break attempt."
+
+func cli(args []string) (int, error) {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		fmt.Println(usage)
+		return 0, nil
+	}
+	if args[0] == "version" || args[0] == "--version" {
+		fmt.Println(version)
+		return 0, nil
+	}
+	s, err := here()
+	if err != nil {
+		return 1, err
+	}
+	action := args[0]
+	args = args[1:]
+	f := flag.NewFlagSet(action, flag.ContinueOnError)
+	if action == "run" {
+		name := f.String("name", "", "service name")
+		port := f.Int("port", 0, "expected TCP port")
+		if err = f.Parse(args); err != nil {
+			return 1, err
+		}
+		if f.NArg() == 0 {
+			return 1, errors.New("expected a command after --")
+		}
+		return s.run(*name, *port, f.Args())
+	}
+	if action != "status" && action != "stop" && action != "logs" {
+		return 1, errors.New(usage)
+	}
+	var name string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		name = args[0]
+		args = args[1:]
+	}
+	asJSON := f.Bool("json", false, "machine-readable output")
+	q := request{Action: action}
+	if action == "stop" {
+		f.BoolVar(&q.Force, "force", false, "allow forced shutdown of owned processes")
+		f.StringVar(&q.ID, "id", "", "require this run ID")
+		f.Bool("verify", true, "always enabled")
+	}
+	if err = f.Parse(args); err != nil {
+		return 1, err
+	}
+	if f.NArg() == 1 && name == "" {
+		name = f.Arg(0)
+	} else if f.NArg() != 0 {
+		return 1, errors.New("unexpected arguments")
+	}
+	names := []string{name}
+	if name == "" {
+		if action != "status" {
+			return 1, errors.New("service name required")
+		}
+		names, err = s.names()
+		if err != nil {
+			return 1, err
+		}
+	}
+	reports := []report{}
+	code := 0
+	for _, n := range names {
+		r, err := s.call(n, q)
+		if err != nil {
+			return 1, err
+		}
+		if r.Error != "" || action == "stop" && !r.Verified {
+			code = 2
+		}
+		reports = append(reports, r)
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		if action == "status" {
+			return code, enc.Encode(reports)
+		}
+		return code, enc.Encode(reports[0])
+	}
+	if len(reports) == 0 {
+		fmt.Println("No active jobs in", s.dir)
+	}
+	for _, r := range reports {
+		if action == "logs" {
+			fmt.Print(r.Log)
+			continue
+		}
+		fmt.Printf("%s  id=%s  active=%d  pids=%v  tcp=%d (%s)", r.Name, r.ID, r.Active, r.PIDs, r.Port, r.PortState)
+		if action == "stop" {
+			fmt.Printf("  verified=%t  forced=%t", r.Verified, r.Forced)
+		}
+		fmt.Println()
+		if r.Error != "" {
+			fmt.Fprintln(os.Stderr, r.Error)
+		}
+	}
+	return code, nil
+}
+func main() {
+	code, err := cli(os.Args[1:])
+	if err != nil {
+		if code == 0 {
+			code = 1
+		}
+		fmt.Fprintln(os.Stderr, "procbox:", err)
+	}
+	os.Exit(code)
+}

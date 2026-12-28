@@ -1,0 +1,39 @@
+name: Incorrect shutdown or port status
+description: Help reproduce a Windows process or TCP ownership problem
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Redact user names, tokens, paths and unrelated processes. For security-sensitive reports, see SECURITY.md.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Environment
+      description: Windows build, ProcBox version, shell, optional agent, runtime and package manager versions
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest reproduction
+      description: Include the launch command and what you expected to happen. Please use a disposable server.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: Redacted status and stop JSON, exit code, and what an independent port check showed
+    validations:
+      required: true
+  - type: dropdown
+    id: collateral
+    attributes:
+      label: Did an unrelated process stop?
+      options:
+        - "Unknown"
+        - "Yes"
+        - "No"
+    validations:
+      required: true
