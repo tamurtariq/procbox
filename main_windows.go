@@ -9,13 +9,14 @@ import (
 	"strings"
 )
 
-const version = "0.1.0-alpha.1"
+const version = "0.2.0-alpha.1"
 const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
+	"  procbox start --name web --port 5173 [--json] -- npm run dev\n" +
 	"  procbox run --name web [--port 5173] -- npm run dev\n" +
 	"  procbox status [name] [--json]\n" +
 	"  procbox logs NAME [--json]\n" +
 	"  procbox stop NAME [--id RUN_ID] [--force] [--verify] [--json]\n\n" +
-	"run stays in the foreground. Use a second terminal in the same Git worktree.\n" +
+	"start returns once the job owns its TCP port. run stays in the foreground.\n" +
 	"stop always verifies the job and any declared TCP port. --force permits\n" +
 	"termination of remaining job members after a console break attempt."
 
@@ -35,16 +36,26 @@ func cli(args []string) (int, error) {
 	action := args[0]
 	args = args[1:]
 	f := flag.NewFlagSet(action, flag.ContinueOnError)
-	if action == "run" {
+	if action == "run" || action == "start" || action == "_supervise" {
 		name := f.String("name", "", "service name")
 		port := f.Int("port", 0, "expected TCP port")
+		var asJSON bool
+		if action == "start" {
+			f.BoolVar(&asJSON, "json", false, "machine-readable startup report")
+		}
 		if err = f.Parse(args); err != nil {
 			return 1, err
 		}
 		if f.NArg() == 0 {
 			return 1, errors.New("expected a command after --")
 		}
-		return s.run(*name, *port, f.Args())
+		if action != "run" && (*port < 1 || *port > 65535) {
+			return 1, errors.New("start requires --port between 1 and 65535")
+		}
+		if action == "start" {
+			return s.start(*name, *port, f.Args(), asJSON)
+		}
+		return s.run(*name, *port, f.Args(), action == "_supervise")
 	}
 	if action != "status" && action != "stop" && action != "logs" {
 		return 1, errors.New(usage)

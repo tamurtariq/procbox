@@ -213,7 +213,7 @@ func (s scope) call(name string, q request) (report, error) {
 	return r, err
 }
 
-func (s scope) run(name string, port int, args []string) (int, error) {
+func (s scope) run(name string, port int, args []string, background bool) (int, error) {
 	if !validName.MatchString(name) {
 		return 1, errors.New("use a lowercase name of 1-48 letters, digits, underscores or dashes, starting with a letter or digit")
 	}
@@ -223,7 +223,7 @@ func (s scope) run(name string, port int, args []string) (int, error) {
 	if port != 0 {
 		pids, err := owners(port)
 		if err != nil {
-			return 1, err
+			return 1, fmt.Errorf("inspect local TCP listeners: %w", err)
 		}
 		if len(pids) > 0 {
 			return 1, fmt.Errorf("port %d already in use; refusing launch", port)
@@ -247,7 +247,13 @@ func (s scope) run(name string, port int, args []string) (int, error) {
 	}
 	defer j.close()
 	v := service{report{Name: name, ID: hex.EncodeToString(id), Workspace: s.dir, Port: port, PortState: "unchecked", Root: j.root.ProcessId}, j}
-	fmt.Fprintf(os.Stderr, "Supervising %s (%s) in %s. Use procbox logs %s for output.\n", name, v.base.ID, s.dir, name)
+	if background {
+		if err := v.ready(); err != nil {
+			return 1, err
+		}
+	} else {
+		fmt.Fprintf(os.Stderr, "Supervising %s (%s) in %s. Use procbox logs %s for output.\n", name, v.base.ID, s.dir, name)
+	}
 	incoming := make(chan net.Conn)
 	ended := make(chan struct{})
 	defer close(ended)

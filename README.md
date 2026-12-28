@@ -8,31 +8,18 @@
 
 A coding agent can stop a launcher while its dev server keeps listening. Or the server can stop and a different process can take the same port. ProcBox tracks a Windows process tree from launch and reports these outcomes separately.
 
-~~~text
-> procbox status web
-web  id=…  active=1  pids=[13872]  tcp=5173 (owned)
+![ProcBox starts a detached Node server, finds its child, verifies shutdown and shows another process binding the same TCP port](docs/procbox.gif)
 
-> procbox stop web --force --verify
-web  id=…  active=0  pids=[]  tcp=5173 (free)  verified=true  forced=true
-~~~
+[Download the Windows x64 alpha](https://github.com/tamurtariq/procbox/releases) · [Live agent results](AGENT-TESTS.md) · [Compare the tools](BENCHMARKS.md) · [Report a failure](https://github.com/tamurtariq/procbox/issues/new/choose)
 
-[Download the Windows x64 alpha](https://github.com/tamurtariq/procbox/releases) · [Compare the tools](BENCHMARKS.md) · [Report a failure](https://github.com/tamurtariq/procbox/issues/new/choose)
+## Try it in one terminal
 
-## Try it in two terminals
+Download `procbox.exe` and compare `Get-FileHash .\procbox.exe` with the published SHA-256 checksum. The alpha is unsigned. You can also [build from source](#build-and-test). The executable needs no Go runtime, cloud account, MCP server or installed service.
 
-Download `procbox.exe` and compare `Get-FileHash .\procbox.exe` with the published SHA-256 checksum. The alpha is unsigned. You can also [build from source](#build-and-test). The executable needs no Go runtime, cloud account, MCP server or background service.
-
-Open two PowerShell terminals in the same project. This example uses Node.js for a disposable loopback server. Pick an unused port.
-
-**Terminal A** holds the supervisor open. Use a background terminal in a coding agent.
+In PowerShell, start a disposable loopback server with Node.js. Pick a free port. The command returns once the new job owns the declared listener.
 
 ~~~powershell
-.\procbox.exe run --name web --port 5173 -- node -e "require('http').createServer().listen(5173,'127.0.0.1')"
-~~~
-
-**Terminal B** inspects the job and requests shutdown.
-
-~~~powershell
+.\procbox.exe start --name web --port 43173 -- node -e "require('http').createServer().listen(43173,'127.0.0.1')"
 .\procbox.exe status --json
 .\procbox.exe logs web
 .\procbox.exe stop web --verify --json
@@ -40,19 +27,32 @@ Open two PowerShell terminals in the same project. This example uses Node.js for
 
 If the job still has members, review the active PIDs and use `stop web --force --json` to permit forced termination of the remaining job. This can discard in-memory work. Check the exit code with `$LASTEXITCODE`.
 
-For a Vite project you can use `procbox run --name web --port 5173 -- npm run dev -- --port 5173 --strictPort`. The ProcBox port flag declares what to check. It does not configure your server.
+For a Vite project you can use `procbox start --name web --port 5173 -- npm run dev -- --port 5173 --strictPort`. The ProcBox port flag declares what to check. It does not configure your server.
+
+### Reproduce the 14-second demo
+
+The recording shows scripted commands and real CLI output in a terminal view. The [example launcher](examples/demo/server.js) exits immediately, leaving its child to serve requests. A separate [Node script](examples/demo/check-port.js) checks the port by binding it again. From a checkout with `procbox.exe` at the repo root, run these commands one at a time. If startup fails, stop here and inspect the error.
+
+~~~powershell
+cd examples/demo
+..\..\procbox.exe start --name web --port 43173 -- node server.js
+..\..\procbox.exe status web
+..\..\procbox.exe stop web --force --verify
+node check-port.js
+~~~
 
 ## Using ProcBox with coding agents
 
-Claude Code, Codex and OpenCode can invoke the CLI through an ordinary Windows shell. ProcBox has no privileged access to their sessions. It cannot adopt an existing server. The tests exercise subprocess behavior directly and do not benchmark these agent products.
+**Claude Code, Codex CLI and OpenCode each completed a live Windows smoke test** with a detached Node child. [See versions, test conditions and limitations](AGENT-TESTS.md). ProcBox has no privileged access to agent sessions and cannot adopt an existing server.
 
-1. Launch with `run` in a persistent terminal. Keep the supervising process alive.
-2. Read `status web --json`. The response is an array. Save the run ID. Wait for `portState` to become `owned` and perform an application health check if needed.
+1. Launch with `start --name web --port 5173 --json -- COMMAND ...`. Save the returned object's `id`. A successful launch reports `portState: owned`. The `verified` field applies to shutdown only.
+2. Read `status web --json`. The response is an array. Check that the ID still matches and perform an application health check if needed.
 3. Use `stop web --id RUN_ID --verify --json` to guard against stopping a replacement run. Verification is always enabled. Check both the exit code and the returned fields.
 4. If the port is `foreign`, leave that listener alone. Ask the developer what should happen next.
 
 | Command | Behavior |
 | --- | --- |
+| `start --name NAME --port N [--json] -- COMMAND ...` | Launch a background supervisor. If the job fails to own the port within 15 seconds, ProcBox tears it down. |
 | `run --name NAME [--port N] -- COMMAND ...` | Launch non-interactive work in the foreground. An active descendant keeps the supervisor alive after the launcher exits. |
 | `status [NAME] [--json]` | Inspect jobs in the current Git worktree, or in the current directory outside Git. |
 | `logs NAME [--json]` | Read up to the most recent 64 KiB of combined output while the job is live. |
@@ -66,7 +66,7 @@ Claude Code, Codex and OpenCode can invoke the CLI through an ordinary Windows s
 
 ## How it works
 
-Windows assigns the new process to a [Job Object at creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute). This avoids a gap where a wrapper can spawn a child before tracking starts. The supervisor holds the job handle. Closing it, including on supervisor failure, ends the job. Ctrl+C in terminal A also requests cleanup with forced fallback.
+Windows assigns the new process to a [Job Object at creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute). This avoids a gap where a wrapper can spawn a child before tracking starts. The supervisor holds the job handle. Closing it, including on supervisor failure, ends the job. Ctrl+C during a foreground `run` also requests cleanup with forced fallback.
 
 The verifier reads job membership and the [IPv4 and IPv6 TCP listener tables](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable). A port number or a saved PID never grants ownership. A local, user-restricted named pipe connects commands. No persistent process registry is needed.
 
@@ -88,6 +88,7 @@ go test ./...
 $env:CASES = 'direct,nested,early,reuse,npm'
 node test/compare.mjs procbox
 node test/lifecycle.mjs
+node test/background.mjs
 ~~~
 
 See [the test protocol](BENCHMARKS.md) for the pinned pnpm fixture. Contributions that show a missed child, a wrong success result or a useful new shell case are especially welcome. [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/tamurtariq/procbox/discussions) · [MIT license](LICENSE)

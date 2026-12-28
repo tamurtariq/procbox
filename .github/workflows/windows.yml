@@ -36,6 +36,8 @@ jobs:
           $env:CASES = "direct,nested,early,pnpm,reuse,npm"
           node test/compare.mjs procbox
       - run: node test/lifecycle.mjs
+      - name: Check single-terminal background launch and cleanup
+        run: node test/background.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: procbox-windows-x64

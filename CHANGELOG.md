@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-alpha.1
+
+- Start a background supervisor with `procbox start --name web --port 43173 -- node server.js`. The command returns when the job owns the requested TCP listener.
+- Preserve `run` for foreground use. Both modes support the same worktree-scoped status, log and verified stop commands.
+- Add a short [runnable demo](examples/demo), a Windows background lifecycle test and an opt-in [live coding agent test](AGENT-TESTS.md).
+
 ## 0.1.0-alpha.1
 
 - Windows x64 CLI with foreground Job Object supervision and cleanup on supervisor exit.
