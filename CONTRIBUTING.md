@@ -15,6 +15,8 @@ $env:CASES = 'direct,nested,early,reuse,npm'
 node test/compare.mjs procbox
 node test/lifecycle.mjs
 node test/background.mjs
+node test/ready.mjs
+node test/dotnet.mjs
 ~~~
 
 The [live agent tests](AGENT-TESTS.md) use signed-in CLIs and may consume model quota. Run them manually only. CI uses local process fixtures and needs no agent credentials.

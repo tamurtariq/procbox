@@ -7,16 +7,18 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
-const version = "0.2.0-alpha.1"
+const version = "0.3.0-alpha.1"
 const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
-	"  procbox start --name web --port 5173 [--json] -- npm run dev\n" +
+	"  procbox start --name web --port 5173 [--http /health] [--timeout 15s] [--json] -- npm run dev\n" +
 	"  procbox run --name web [--port 5173] -- npm run dev\n" +
 	"  procbox status [name] [--json]\n" +
 	"  procbox logs NAME [--json]\n" +
 	"  procbox stop NAME [--id RUN_ID] [--force] [--verify] [--json]\n\n" +
-	"start returns once the job owns its TCP port. run stays in the foreground.\n" +
+	"start checks TCP ownership and optionally waits for a loopback HTTP 2xx.\n" +
+	"run stays in the foreground.\n" +
 	"stop always verifies the job and any declared TCP port. --force permits\n" +
 	"termination of remaining job members after a console break attempt."
 
@@ -40,6 +42,11 @@ func cli(args []string) (int, error) {
 		name := f.String("name", "", "service name")
 		port := f.Int("port", 0, "expected TCP port")
 		var asJSON bool
+		var probe readiness
+		if action != "run" {
+			f.DurationVar(&probe.timeout, "timeout", 15*time.Second, "startup deadline (100ms to 10m)")
+			f.StringVar(&probe.path, "http", "", "HTTP path on 127.0.0.1 requiring 2xx")
+		}
 		if action == "start" {
 			f.BoolVar(&asJSON, "json", false, "machine-readable startup report")
 		}
@@ -52,10 +59,15 @@ func cli(args []string) (int, error) {
 		if action != "run" && (*port < 1 || *port > 65535) {
 			return 1, errors.New("start requires --port between 1 and 65535")
 		}
-		if action == "start" {
-			return s.start(*name, *port, f.Args(), asJSON)
+		if action != "run" {
+			if err := probe.validate(); err != nil {
+				return 1, err
+			}
 		}
-		return s.run(*name, *port, f.Args(), action == "_supervise")
+		if action == "start" {
+			return s.start(*name, *port, f.Args(), asJSON, probe)
+		}
+		return s.run(*name, *port, f.Args(), action == "_supervise", probe)
 	}
 	if action != "status" && action != "stop" && action != "logs" {
 		return 1, errors.New(usage)
