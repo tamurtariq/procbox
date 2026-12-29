@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const name='test-'+randomUUID();
 const fixture=resolve(import.meta.dirname,'fixture.cjs');
-const exe=resolve(import.meta.dirname,'../procbox.exe');
+const exe=resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox');
 const pb=(...args)=>spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:25000});
 const bind=async (port=0)=>{
  const listener=net.createServer();

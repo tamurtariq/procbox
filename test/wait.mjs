@@ -6,7 +6,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import net from 'node:net';
 import assert from 'node:assert/strict';
 
-const exe=resolve(import.meta.dirname,'../procbox.exe');
+const exe=resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox');
 const name='wait-'+randomUUID();
 const pb=(...args)=>spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:30000});
 function report(status,...args){

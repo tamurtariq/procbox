@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import assert from 'node:assert/strict';
 
-const exe=resolve(import.meta.dirname,'../procbox.exe');
+const exe=resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox');
 const tmp=mkdtempSync(join(tmpdir(),'procbox-integration-'));
 const root=join(tmp,'project with spaces');
 const cwd=join(root,'src');
@@ -27,7 +27,8 @@ try {
   assert.deepEqual(run(0,'status','all'),['missing','installed','missing']);
   assert.deepEqual(run(0,'install','all'),installed);
   assert.deepEqual(run(0,'install','all'),installed);
-  const source=readFileSync(resolve(import.meta.dirname,'../integration/procbox/SKILL.md'),'utf8');
+  let source=readFileSync(resolve(import.meta.dirname,'../integration/procbox/SKILL.md'),'utf8');
+  if(process.platform==='linux')source=source.replace('Windows dev server','Linux or WSL2 dev server').replaceAll('procbox.exe','procbox');
   for (const p of paths)assert.equal(readFileSync(p,'utf8'),source);
   const extra=join(dirname(paths[1]),'notes.md');
   writeFileSync(extra,'keep me');
@@ -45,7 +46,7 @@ try {
   const outside=join(tmp,'outside');
   mkdirSync(outside);
   rmdirSync(dirname(paths[0]));
-  symlinkSync(outside,dirname(paths[0]),'junction');
+  symlinkSync(outside,dirname(paths[0]),process.platform==='win32'?'junction':'dir');
   assert.deepEqual(run(2,'install','claude'),['conflict']);
   assert.ok(!existsSync(join(outside,'SKILL.md')));
   console.log('Passed project discovery, idempotence, conflicts, removal and junction checks.');

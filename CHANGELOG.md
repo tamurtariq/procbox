@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0-alpha.1
+
+- Add Linux x86-64 support, including Ubuntu on WSL2. Track orphaned descendants, inspect TCP socket ownership and verify shutdown using process descriptors.
+- Generate project skills for Linux commands and add WSL2 live client tests.
+- Add Linux integration and Go CodeQL jobs alongside Windows checks. Linux supervisor crashes can leave descendants running. See the README for the platform limits.
+
 ## 0.5.0-alpha.1
 
 - Install, inspect and remove project skills for Claude Code, Codex and OpenCode. Existing edits and linked paths block changes.

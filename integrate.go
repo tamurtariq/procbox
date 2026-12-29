@@ -10,12 +10,22 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 )
 
 //go:embed integration/procbox/SKILL.md
-var skill []byte
+var embeddedSkill []byte
+
+var skill = platformSkill()
+
+func platformSkill() []byte {
+	if runtime.GOOS != "linux" {
+		return embeddedSkill
+	}
+	b := bytes.ReplaceAll(embeddedSkill, []byte("Windows dev server"), []byte("Linux or WSL2 dev server"))
+	return bytes.ReplaceAll(b, []byte("procbox.exe"), []byte("procbox"))
+}
 
 type integration struct {
 	Agent string `json:"agent"`
@@ -106,11 +116,6 @@ func integrate(dir string, args []string) (int, error) {
 		fmt.Fprintln(os.Stderr, "Conflict. Review the existing skill or linked path. No files changed.")
 	}
 	return code, nil
-}
-
-func linked(info os.FileInfo) bool {
-	attrs, ok := info.Sys().(*syscall.Win32FileAttributeData)
-	return info.Mode()&os.ModeSymlink != 0 || ok && attrs.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
 func skillState(root *os.Root, path string) (string, error) {

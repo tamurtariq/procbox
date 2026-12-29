@@ -2,6 +2,10 @@
 
 A useful first contribution is a reproducible case where the status of a server differs from what the agent reports. Keep examples local, short-lived and independent of private code.
 
+## Linux and WSL2
+
+Follow the [Linux build and test commands](README.md#build-and-test) and run `go vet ./...`. A WSL2 smoke test with Python 3 is available from a Windows checkout via `node test/wsl-agent.mjs fixture` after building the Linux executable. Include the kernel version, distribution and whether a shell ran inside WSL2 in bug reports. Avoid posting private paths or raw agent output.
+
 ## Run the checks on Windows
 
 Use current Go, Git and Node 24. Run these commands from the repo root in PowerShell.

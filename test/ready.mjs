@@ -6,7 +6,7 @@ import net from 'node:net';
 import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 
-const exe=resolve(import.meta.dirname,'../procbox.exe');
+const exe=resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox');
 const name='http-'+randomUUID();
 const pb=(...args)=>spawnSync(exe,args,{windowsHide:true,timeout:30000,encoding:'utf8'});
 async function bind(port=0) {
