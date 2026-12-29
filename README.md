@@ -1,6 +1,6 @@
 # ProcBox
 
-**Stop a Windows dev server and verify what happened to its port.**
+**Wait for a Windows dev server to become ready, then verify that it stopped.**
 
 [![Windows CI](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml/badge.svg)](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml)
 [![Release](https://img.shields.io/github/v/release/tamurtariq/procbox?include_prereleases&label=download)](https://github.com/tamurtariq/procbox/releases)
@@ -16,10 +16,10 @@ A coding agent can stop a launcher while its dev server keeps listening. Or the 
 
 Download `procbox.exe` and compare `Get-FileHash .\procbox.exe` with the published SHA-256 checksum. The alpha is unsigned. You can also [build from source](#build-and-test). The executable needs no Go runtime, cloud account, MCP server or installed service.
 
-In PowerShell, start a disposable loopback server with Node.js. Pick a free port. The command returns once the new job owns the declared listener.
+In PowerShell, start a disposable loopback server with Node.js. Pick a free port. The command below waits until the new job owns the declared listener and its health endpoint returns HTTP 200.
 
 ~~~powershell
-.\procbox.exe start --name web --port 43173 -- node -e "require('http').createServer().listen(43173,'127.0.0.1')"
+.\procbox.exe start --name web --port 43173 --http /health --timeout 30s --json -- node -e "require('http').createServer((req,res)=>res.end('ok')).listen(43173,'127.0.0.1')"
 .\procbox.exe status --json
 .\procbox.exe logs web
 .\procbox.exe stop web --verify --json
@@ -28,6 +28,14 @@ In PowerShell, start a disposable loopback server with Node.js. Pick a free port
 If the job still has members, review the active PIDs and use `stop web --force --json` to permit forced termination of the remaining job. This can discard in-memory work. Check the exit code with `$LASTEXITCODE`.
 
 For a Vite project you can use `procbox start --name web --port 5173 -- npm run dev -- --port 5173 --strictPort`. The ProcBox port flag declares what to check. It does not configure your server.
+
+### HTTP readiness
+
+By default `start` waits up to 15 seconds for TCP ownership. Set `--timeout` to a Go duration from `100ms` to `10m` for slow builds. Startup failure ends only the newly launched job.
+
+Add `--http /health` for a plain GET to `127.0.0.1` on the declared port. Use a read-only endpoint safe for repeated requests. ProcBox checks ownership before and after a 2xx response. It retries other statuses and connection failures until the deadline, bypasses proxies and never follows redirects. Each request gets at most one second. Only simple paths are supported, without query strings or credentials. IPv6-only servers can still use TCP mode.
+
+Successful HTTP startup JSON contains `httpStatus`. This is a point-in-time observation. Later `status` calls inspect the job and port without issuing HTTP requests.
 
 ### Reproduce the 14-second demo
 
@@ -52,7 +60,7 @@ node check-port.js
 
 | Command | Behavior |
 | --- | --- |
-| `start --name NAME --port N [--json] -- COMMAND ...` | Launch a background supervisor. If the job fails to own the port within 15 seconds, ProcBox tears it down. |
+| `start --name NAME --port N [--http PATH] [--timeout 15s] [--json] -- COMMAND ...` | Launch a background supervisor and wait for TCP ownership and optional HTTP readiness. |
 | `run --name NAME [--port N] -- COMMAND ...` | Launch non-interactive work in the foreground. An active descendant keeps the supervisor alive after the launcher exits. |
 | `status [NAME] [--json]` | Inspect jobs in the current Git worktree, or in the current directory outside Git. |
 | `logs NAME [--json]` | Read up to the most recent 64 KiB of combined output while the job is live. |
@@ -89,6 +97,8 @@ $env:CASES = 'direct,nested,early,reuse,npm'
 node test/compare.mjs procbox
 node test/lifecycle.mjs
 node test/background.mjs
+node test/ready.mjs
+node test/dotnet.mjs
 ~~~
 
 See [the test protocol](BENCHMARKS.md) for the pinned pnpm fixture. Contributions that show a missed child, a wrong success result or a useful new shell case are especially welcome. [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/tamurtariq/procbox/discussions) · [MIT license](LICENSE)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-alpha.1
+
+- Optionally require HTTP 2xx from a loopback endpoint before `start` returns. Check job ownership on both sides of the request.
+- Configure the startup timeout from 100 milliseconds to ten minutes. TCP-only launches still default to 15 seconds.
+- Exercise delayed responses, hung requests, redirects and an isolated ASP.NET Core server in Windows CI.
+
 ## 0.2.0-alpha.1
 
 - Start a background supervisor with `procbox start --name web --port 43173 -- node server.js`. The command returns when the job owns the requested TCP listener.

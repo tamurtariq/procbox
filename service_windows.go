@@ -84,19 +84,20 @@ func (s scope) names() ([]string, error) {
 }
 
 type report struct {
-	Name      string   `json:"name"`
-	ID        string   `json:"id"`
-	Workspace string   `json:"workspace"`
-	Root      uint32   `json:"rootPid"`
-	Active    int      `json:"active"`
-	PIDs      []uint32 `json:"pids"`
-	Port      int      `json:"port"`
-	PortState string   `json:"portState"`
-	Listeners []uint32 `json:"listenerPids,omitempty"`
-	Verified  bool     `json:"verified"`
-	Forced    bool     `json:"forced,omitempty"`
-	Error     string   `json:"error,omitempty"`
-	Log       string   `json:"log,omitempty"`
+	Name       string   `json:"name"`
+	ID         string   `json:"id"`
+	Workspace  string   `json:"workspace"`
+	Root       uint32   `json:"rootPid"`
+	Active     int      `json:"active"`
+	PIDs       []uint32 `json:"pids"`
+	Port       int      `json:"port"`
+	PortState  string   `json:"portState"`
+	HTTPStatus int      `json:"httpStatus,omitempty"`
+	Listeners  []uint32 `json:"listenerPids,omitempty"`
+	Verified   bool     `json:"verified"`
+	Forced     bool     `json:"forced,omitempty"`
+	Error      string   `json:"error,omitempty"`
+	Log        string   `json:"log,omitempty"`
 }
 
 type request struct {
@@ -213,7 +214,7 @@ func (s scope) call(name string, q request) (report, error) {
 	return r, err
 }
 
-func (s scope) run(name string, port int, args []string, background bool) (int, error) {
+func (s scope) run(name string, port int, args []string, background bool, probe readiness) (int, error) {
 	if !validName.MatchString(name) {
 		return 1, errors.New("use a lowercase name of 1-48 letters, digits, underscores or dashes, starting with a letter or digit")
 	}
@@ -248,7 +249,7 @@ func (s scope) run(name string, port int, args []string, background bool) (int, 
 	defer j.close()
 	v := service{report{Name: name, ID: hex.EncodeToString(id), Workspace: s.dir, Port: port, PortState: "unchecked", Root: j.root.ProcessId}, j}
 	if background {
-		if err := v.ready(); err != nil {
+		if err := v.ready(probe); err != nil {
 			return 1, err
 		}
 	} else {

@@ -48,3 +48,9 @@ $env:CASES = 'direct,nested,early,pnpm,reuse'
 ~~~
 
 Each line of stdout records one trial. The raw file follows the loop order, 20 lines per round. The start and stop fields are adapter exit codes, with 0 for success. To check only ProcBox, see [the shorter contribution workflow](CONTRIBUTING.md).
+
+## Windows readiness tests
+
+Run `node test/ready.mjs` after building the Windows binary. A Node fixture must return two 503 responses before a 204. Separate cases reject redirects and hang until the startup deadline. Both must release the port for another bind.
+
+Run `node test/dotnet.mjs` to opt into the .NET fixture. Use SDK 8 or newer. It prints the SDK version and skips explicitly when no SDK is installed. CI passes `--require-sdk` to treat that skip as failure. A temporary project builds with empty NuGet sources. A supervised `dotnet run` must serve a loopback health response within 45 seconds. The test verifies the run ID at shutdown, job exit, a fresh bind and an independent sibling's response. Each build or CLI invocation has a 90-second outer limit.

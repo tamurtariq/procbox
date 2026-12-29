@@ -38,6 +38,10 @@ jobs:
       - run: node test/lifecycle.mjs
       - name: Check single-terminal background launch and cleanup
         run: node test/background.mjs
+      - name: Check HTTP readiness and timeout cleanup
+        run: node test/ready.mjs
+      - name: Check dotnet run and unrelated sibling isolation
+        run: node test/dotnet.mjs --require-sdk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: procbox-windows-x64
