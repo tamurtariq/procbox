@@ -44,6 +44,24 @@ func (t *tail) String() string {
 	return string(t.data)
 }
 
+// Count a trailing newline as part of the preceding line. Preserve CRLF
+// and any partial final line exactly as the supervisor captured them.
+func lastLines(log string, count int) string {
+	if count <= 0 {
+		return ""
+	}
+	end := len(strings.TrimSuffix(log, "\n"))
+	for i := end - 1; i >= 0; i-- {
+		if log[i] == '\n' {
+			count--
+			if count == 0 {
+				return log[i+1:]
+			}
+		}
+	}
+	return log
+}
+
 func command(args []string) (string, string, error) {
 	path, err := exec.LookPath(args[0])
 	if err != nil {

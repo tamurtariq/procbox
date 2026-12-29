@@ -16,16 +16,17 @@ A coding agent can stop a launcher while its dev server keeps listening. Or the 
 
 Download `procbox.exe` and compare `Get-FileHash .\procbox.exe` with the published SHA-256 checksum. The alpha is unsigned. You can also [build from source](#build-and-test). The executable needs no Go runtime, cloud account, MCP server or installed service.
 
-In PowerShell, start a disposable loopback server with Node.js. Pick a free port. The command below waits until the new job owns the declared listener and its health endpoint returns HTTP 200.
+In PowerShell, start a disposable loopback server with Node.js. Pick a free port. The first command waits until the new job owns the listener. The separate `wait` command checks that the health endpoint returns HTTP 2xx.
 
 ~~~powershell
-.\procbox.exe start --name web --port 43173 --http /health --timeout 30s --json -- node -e "require('http').createServer((req,res)=>res.end('ok')).listen(43173,'127.0.0.1')"
-.\procbox.exe status --json
-.\procbox.exe logs web
-.\procbox.exe stop web --verify --json
+$job = .\procbox.exe start --name web --port 43173 --json -- node -e "require('http').createServer((req,res)=>res.end('ok')).listen(43173,'127.0.0.1',()=>console.log('listening'))" | ConvertFrom-Json
+if (!$job.id) { throw 'Startup failed' }
+.\procbox.exe wait web --id $job.id --http /health --timeout 30s --json
+.\procbox.exe logs web --id $job.id --tail 10
+.\procbox.exe stop web --id $job.id --verify --json
 ~~~
 
-If the job still has members, review the active PIDs and use `stop web --force --json` to permit forced termination of the remaining job. This can discard in-memory work. Check the exit code with `$LASTEXITCODE`.
+If the job still has members, review the active PIDs and use `.\procbox.exe stop web --id $job.id --force --json` to permit forced termination of the remaining job. This can discard in-memory work. Check the exit code with `$LASTEXITCODE`.
 
 For a Vite project you can use `procbox start --name web --port 5173 -- npm run dev -- --port 5173 --strictPort`. The ProcBox port flag declares what to check. It does not configure your server.
 
@@ -35,7 +36,13 @@ By default `start` waits up to 15 seconds for TCP ownership. Set `--timeout` to 
 
 Add `--http /health` for a plain GET to `127.0.0.1` on the declared port. Use a read-only endpoint safe for repeated requests. ProcBox checks ownership before and after a 2xx response. It retries other statuses and connection failures until the deadline, bypasses proxies and never follows redirects. Each request gets at most one second. Only simple paths are supported, without query strings or credentials. IPv6-only servers can still use TCP mode.
 
-Successful HTTP startup JSON contains `httpStatus`. This is a point-in-time observation. Later `status` calls inspect the job and port without issuing HTTP requests.
+Successful HTTP checks include `httpStatus` in JSON. This is a point-in-time observation. Later `status` calls inspect the job and port without issuing HTTP requests.
+
+### Check an existing server without restarting it
+
+`procbox wait web --http /health --timeout 5s --json` checks an existing, reachable supervisor with a declared port. A timeout leaves its job running so you can inspect logs. Failing the initial `start` readiness check tears down the new job. Choose the command according to which behavior you need.
+
+Pass the ID from `start` to every named command. If another job takes the name, the old ID fails. Without an explicit ID, `wait` pins its first observation. It does not wait for a new supervisor to appear. Exit 0 means ready, 1 indicates invalid arguments or setup failure, and 2 indicates failed verification, including a missing supervisor. On failure, JSON can contain the last observed state alongside `error`. The `verified` field refers to shutdown only.
 
 ### Reproduce the 14-second demo
 
@@ -54,7 +61,7 @@ node check-port.js
 **Claude Code, Codex CLI and OpenCode each completed a live Windows smoke test** with a detached Node child. [See versions, test conditions and limitations](AGENT-TESTS.md). ProcBox has no privileged access to agent sessions and cannot adopt an existing server.
 
 1. Launch with `start --name web --port 5173 --json -- COMMAND ...`. Save the returned object's `id`. A successful launch reports `portState: owned`. The `verified` field applies to shutdown only.
-2. Read `status web --json`. The response is an array. Check that the ID still matches and perform an application health check if needed.
+2. Read `status web --id RUN_ID --json`. The response is an array. Use `wait web --id RUN_ID --http /health --json` for a fresh HTTP check. If it times out, inspect `logs web --id RUN_ID --tail 20`.
 3. Use `stop web --id RUN_ID --verify --json` to guard against stopping a replacement run. Verification is always enabled. Check both the exit code and the returned fields.
 4. If the port is `foreign`, leave that listener alone. Ask the developer what should happen next.
 
@@ -62,8 +69,9 @@ node check-port.js
 | --- | --- |
 | `start --name NAME --port N [--http PATH] [--timeout 15s] [--json] -- COMMAND ...` | Launch a background supervisor and wait for TCP ownership and optional HTTP readiness. |
 | `run --name NAME [--port N] -- COMMAND ...` | Launch non-interactive work in the foreground. An active descendant keeps the supervisor alive after the launcher exits. |
-| `status [NAME] [--json]` | Inspect jobs in the current Git worktree, or in the current directory outside Git. |
-| `logs NAME [--json]` | Read up to the most recent 64 KiB of combined output while the job is live. |
+| `status [NAME] [--id ID] [--json]` | Inspect jobs in the current Git worktree, or the current directory outside Git. An ID requires a name. |
+| `wait NAME [--id ID] [--http PATH] [--timeout 15s] [--json]` | Recheck TCP ownership or HTTP readiness without stopping the job. |
+| `logs NAME [--id ID] [--tail N] [--json]` | Show up to N lines of the latest 64 KiB of combined output. N can be 1 through 65536. The first or last line can be partial. |
 | `stop NAME [--id ID] [--force] [--verify] [--json]` | Try a console break, then verify. Only `--force` permits a job termination fallback on this command. |
 
 | Stop exit | Meaning |
@@ -98,6 +106,7 @@ node test/compare.mjs procbox
 node test/lifecycle.mjs
 node test/background.mjs
 node test/ready.mjs
+node test/wait.mjs
 node test/dotnet.mjs
 ~~~
 

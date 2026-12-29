@@ -196,17 +196,26 @@ func (v *service) answer(c net.Conn) bool {
 }
 
 func (s scope) call(name string, q request) (report, error) {
+	return s.callUntil(name, q, time.Now().Add(10*time.Second))
+}
+
+func (s scope) callUntil(name string, q request, deadline time.Time) (report, error) {
 	var r report
 	if !validName.MatchString(name) {
 		return r, errors.New("invalid service name")
 	}
-	timeout := 2 * time.Second
+	timeout := min(2*time.Second, time.Until(deadline))
+	if timeout <= 0 {
+		return r, errors.New("control pipe deadline expired")
+	}
 	c, err := winio.DialPipe(pipeRoot+s.prefix+name, &timeout)
 	if err != nil {
 		return r, fmt.Errorf("cannot reach %q in this worktree: %w", name, err)
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(8 * time.Second))
+	if err := c.SetDeadline(time.Now().Add(min(8*time.Second, time.Until(deadline)))); err != nil {
+		return r, err
+	}
 	if err = json.NewEncoder(c).Encode(q); err != nil {
 		return r, err
 	}
