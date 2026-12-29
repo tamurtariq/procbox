@@ -1,4 +1,5 @@
 *.exe
+/procbox
 *.test
 *.out
 node_modules/

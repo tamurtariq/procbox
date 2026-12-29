@@ -1,5 +1,34 @@
 # Live agent smoke tests
 
+## Windows clients controlling Linux jobs in WSL2 · 0.6.0-alpha.1
+
+**29 December 2026 · Ubuntu 26.04.1 on WSL2 · x86-64 · Linux 6.18.33.2-microsoft-standard-WSL2**. Three signed-in Windows clients ran explicit `wsl.exe -d Ubuntu --exec ./procbox` commands against the Linux build. Each prompt supplied the launch command, status check and a stop command with a placeholder for the ID. The agent had to obtain the actual ID.
+
+| Windows client | Detached Linux listener matched | Reported ID and verified stop | Fresh bind | Control listener survived |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.316 | Pass | Pass | Pass | Pass |
+| Codex CLI 0.180.0 | Pass | Pass | Pass | Pass |
+| OpenCode 2.4.2 | Pass | Pass | Pass | Pass |
+
+The [Linux observer](test/wsl-observer.py) forks a Python listener into a new session, checks that its launcher has exited, matches the listener PID to the reported job, and compares the observed ID with the client's output. After the client finishes, it attempts a real bind and checks a separate control server before fallback cleanup. The [runner](test/wsl-agent.mjs) uses restricted fixture commands for Claude and OpenCode, normal workspace review for Codex, and the configured models (OpenCode used `openai/gpt-6-sol`).
+
+Early Codex and OpenCode runs returned successful stop reports, but the observer missed the IDs. Both passed after we resolved Windows short directory names before launching the observer. A later Codex run did not produce a verified job. Its retry passed. Only fully observed runs count. These smoke tests establish interoperability for this workflow. They do not measure reliability or automatic skill selection in Linux-native agent sessions.
+
+From Windows with Ubuntu on WSL2, Python 3 in Ubuntu and the signed-in clients on Windows, build the Linux binary first. The fixture mode is free. The three named commands send requests to your configured providers and consume quota.
+
+~~~powershell
+$env:GOOS='linux'
+$env:GOARCH='amd64'
+$env:CGO_ENABLED='0'
+go build -trimpath -o procbox .
+node test/wsl-agent.mjs fixture
+node test/wsl-agent.mjs claude
+node test/wsl-agent.mjs codex
+node test/wsl-agent.mjs opencode
+~~~
+
+For a Linux-native client with a local Linux binary, use `node test/agent.mjs claude auto` or substitute `codex` or `opencode`. Native Linux CI uses offline fixtures with no agent credentials.
+
 ## Project skills · 0.5.0-alpha.1
 
 **29 December 2026 · Windows x64 · Node 24.15.0**. Each CLI completed one confirmed run in a disposable Git project with only its own project skill installed. The request named the launch command, job, port and intended checks. It authorized forced cleanup of that job. It gave no ProcBox command, tool name, skill name or run ID.

@@ -9,7 +9,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const host = '127.0.0.1';
-const exe = resolve(import.meta.dirname, '../procbox.exe');
+const exe = resolve(import.meta.dirname, process.platform==='win32'?'../procbox.exe':'../procbox');
 const lab = resolve(process.env.PROCBOX_LAB || join(import.meta.dirname,'../../.procbox-lab'));
 const tools = process.argv.slice(2);
 if(!tools.length) tools.push('procbox');

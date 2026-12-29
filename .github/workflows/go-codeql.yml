@@ -1,4 +1,4 @@
-name: Windows security scan
+name: Go security scans
 on:
   pull_request:
     branches: [main]
@@ -22,7 +22,6 @@ jobs:
         with:
           go-version: stable
           cache: false
-      # Default setup scans Actions and JS on Linux. All Go files target Windows.
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: go
@@ -44,7 +43,45 @@ jobs:
               throw 'Incomplete CodeQL analysis'
             }
             foreach ($result in $run.results) {
-              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri)"
+              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri) at line $($result.locations[0].physicalLocation.region.startLine)"
+            }
+            if ($run.results.Count) { throw "Found $($run.results.Count) CodeQL result(s). Review the scan log." }
+          }
+
+  linux-scan:
+    name: Linux Go CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: go
+          build-mode: manual
+      - run: go build -a -trimpath -o "$RUNNER_TEMP/procbox" .
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          # Keep default setup enabled. Evaluate the Go results on this runner.
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/go-results
+      - name: Fail on findings or an incomplete Go scan
+        shell: pwsh
+        run: |
+          $report = Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/go-results/go.sarif" | ConvertFrom-Json -AsHashtable
+          if (!$report.runs.Count) { throw 'Missing analysis' }
+          foreach ($run in $report.runs) {
+            if (!$run.ContainsKey('results') -or $run.tool.driver.name -ne 'CodeQL' -or $run.invocations.executionSuccessful -contains $false) {
+              throw 'Incomplete CodeQL analysis'
+            }
+            foreach ($result in $run.results) {
+              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri) at line $($result.locations[0].physicalLocation.region.startLine)"
             }
             if ($run.results.Count) { throw "Found $($run.results.Count) CodeQL result(s). Review the scan log." }
           }

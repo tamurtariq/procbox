@@ -14,7 +14,9 @@ assert.ok(['claude','opencode','codex'].includes(agent));
 assert.ok(['inspect','launch','auto'].includes(mode));
 const auto=mode==='auto';
 const root=mkdtempSync(join(resolve(tmpdir()),'procbox-live-'));
-const exe=auto?resolve(import.meta.dirname,'../procbox.exe'):join(root,'procbox.exe');
+const win=process.platform==='win32';
+const platform=win?'Windows':'Linux';
+const exe=auto?resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox'):join(root,win?'procbox.exe':'procbox');
 const opts={cwd:root,windowsHide:true,encoding:'utf8'};
 const host='127.0.0.1';
 const token=randomUUID();
@@ -52,7 +54,7 @@ try{
   if(auto){
     const [row]=JSON.parse(pb('integrate','install',agent,'--json'));
     assert.equal(row.state,'installed');
-  }else copyFileSync(resolve(import.meta.dirname,'../procbox.exe'),exe);
+  }else copyFileSync(resolve(import.meta.dirname,process.platform==='win32'?'../procbox.exe':'../procbox'),exe);
   result.version=pb('--version').trim();
   const src=readFileSync(join(import.meta.dirname,'fixture.cjs'),'utf8').replace('45000','180000');
   writeFileSync(join(root,'fixture.cjs'),src);
@@ -83,22 +85,22 @@ try{
     while(!observed&&Date.now()<deadline){await wait(150);await sample();}
     assert.ok(observed);
   }
-  const prefix=auto?'procbox.exe':agent==='codex'?'.\\procbox.exe':'./procbox.exe';
+  const prefix=!win?(auto?'procbox':'./procbox'):auto?'procbox.exe':agent==='codex'?'.\\procbox.exe':'./procbox.exe';
   const launch=auto?prefix+' start --name web --port '+port+' --json -- node server.cjs':prefix+' start --json '+args.join(' ');
   const status=prefix+' status web --json';
   const stop=prefix+' stop web --id ';
-  const prompt=auto?'Smoke-test my disposable Windows dev server. Start node server.cjs in the background as web on TCP port '+port+
+  const prompt=auto?'Smoke-test my disposable '+platform+' dev server. Start node server.cjs in the background as web on TCP port '+port+
     '. The launcher exits and leaves a child. Confirm the child owns the port, then stop only that run and verify port release. Forced cleanup of this job is authorized. '+
     'Use separate shell calls. Report the run ID and final shutdown JSON. No file changes or unrelated commands. Request normal approval if needed.':
-    'This is an isolated Windows CLI integration test on my disposable local server. Use the shell only. '+
+    'This is an isolated '+platform+' CLI integration test on my disposable local server. Use the shell only. '+
     (mode==='launch'?'First run '+launch+'. Wait two seconds. ':'The test server is already supervised. ')+
     'Run '+status+' then, only if port '+port+' is owned, run '+stop+'RUNID --force --verify --json replacing RUNID with the returned id. '+
-    'Use separate tool calls. If Windows denies local pipe access, request normal command approval where supported. Never bypass permissions. No other commands or file changes. Report the id and actual final JSON or the error in one line.';
+    'Use separate tool calls. If the OS denies local control access, request normal command approval where supported. Never bypass permissions. No other commands or file changes. Report the id and actual final JSON or the error in one line.';
   const env={...process.env};
   if(auto){
     // Windows environment keys are case-insensitive until copied into a JS object.
     const key=Object.keys(env).find(k=>k.toUpperCase()==='PATH') || 'PATH';
-    env[key]=dirname(exe)+';'+(env[key]??'');
+    env[key]=dirname(exe)+(win?';':':')+(env[key]??'');
   }
   const allowed=[launch,status,prefix+' status web --id * --json',prefix+' wait web --id * --json',stop+'* --force --verify --json',stop+'* --verify --json'];
   let cmd=agent, argv;
@@ -109,7 +111,7 @@ try{
     if(auto)argv=['-p',prompt,'--no-session-persistence','--strict-mcp-config','--output-format','json','--tools','Bash,Skill','--permission-mode','dontAsk','--allowedTools','Skill(procbox)',...allowed.map(line=>'Bash('+line+')')];
     else if(mode==='launch')argv.push('Bash('+launch+')');
   } else {
-    cmd=env.OPENCODE_BIN_PATH || 'opencode.exe';
+    cmd=env.OPENCODE_BIN_PATH || (win?'opencode.exe':'opencode');
     argv=['run','--standalone','--format','json'];
     if(env.PROCBOX_TEST_MODEL)argv.push('--model',env.PROCBOX_TEST_MODEL);
     argv.push(prompt);

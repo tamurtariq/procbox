@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-const version = "0.5.0-alpha.1"
-const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
+const version = "0.6.0-alpha.1"
+const usage = "ProcBox " + version + " | Windows and Linux dev server supervision\n\n" +
 	"  procbox integrate install|status|remove claude|codex|opencode|all [--json]\n" +
 	"  procbox start --name web --port 5173 [--http /health] [--timeout 15s] [--json] -- npm run dev\n" +
 	"  procbox run --name web [--port 5173] -- npm run dev\n" +
@@ -22,7 +22,7 @@ const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
 	"start checks TCP ownership and optionally waits for a loopback HTTP 2xx.\n" +
 	"run stays in the foreground.\n" +
 	"stop always verifies the job and any declared TCP port. --force permits\n" +
-	"termination of remaining job members after a console break attempt."
+	"termination of remaining job members after a graceful stop attempt."
 
 func cli(args []string) (int, error) {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {

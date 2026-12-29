@@ -1,20 +1,48 @@
 # ProcBox
 
-**Let Claude Code, Codex and OpenCode start a Windows dev server, check readiness and verify shutdown.**
+**Let Claude Code, Codex and OpenCode start a dev server on Windows, Linux or WSL2, check readiness and verify shutdown.**
 
-[![Windows CI](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml/badge.svg)](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml)
+[![Windows and Linux CI](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml/badge.svg)](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml)
 [![Release](https://img.shields.io/github/v/release/tamurtariq/procbox?include_prereleases&label=download)](https://github.com/tamurtariq/procbox/releases)
 [![MIT](https://img.shields.io/badge/license-MIT-317a64)](LICENSE)
 
-A coding agent can stop a launcher while its dev server keeps listening. Or the server can stop and a different process can take the same port. ProcBox tracks a Windows process tree from launch and reports these outcomes separately.
+A coding agent can stop a launcher while its dev server keeps listening. Or the server can stop and a different process can take the same port. ProcBox tracks a process tree from launch and reports these outcomes separately.
 
 ![ProcBox installs three project skills. Claude Code selects ProcBox, starts and stops a Windows server, and a fresh process rebinds the port.](docs/procbox.gif)
 
-[Download the Windows x64 alpha](https://github.com/tamurtariq/procbox/releases) · [Live agent results](AGENT-TESTS.md) · [Compare the tools](BENCHMARKS.md) · [Report a failure](https://github.com/tamurtariq/procbox/issues/new/choose)
+[Download Windows or Linux x64](https://github.com/tamurtariq/procbox/releases) · [Live agent results](AGENT-TESTS.md) · [Compare the tools](BENCHMARKS.md) · [Report a failure](https://github.com/tamurtariq/procbox/issues/new/choose)
+
+## Linux and WSL2 quick start
+
+Use the Linux x64 binary **inside** Ubuntu on WSL2 or on a native Linux host. Use `procbox.exe` for Windows programs. Keep every command for one job in the same OS, Linux distribution, user account and Git worktree.
+
+Download `procbox-linux-amd64` and `SHA256SUMS.txt` from the [same release](https://github.com/tamurtariq/procbox/releases). These alpha builds are unsigned. From the download directory, verify and install the binary.
+
+~~~bash
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  install -Dm755 procbox-linux-amd64 "$HOME/.local/bin/procbox"
+export PATH="$HOME/.local/bin:$PATH"
+procbox version
+~~~
+
+This smoke test creates an empty directory to serve on loopback. It requires Python 3. Choose an unused port and run the example in a new shell.
+
+~~~bash
+set -eu
+cd "$(mktemp -d)"
+job=$(procbox start --name web --port 43173 --http / --json -- \
+  python3 -m http.server 43173 --bind 127.0.0.1)
+id=$(printf '%s' "$job" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+procbox wait web --id "$id" --http / --json
+procbox logs web --id "$id" --tail 5
+procbox stop web --id "$id" --verify --json
+~~~
+
+Look for `httpStatus` 200, then `active` 0, `portState` free and `verified` true. The check only covers the Linux network namespace. WSL port forwarding and Windows listeners are outside that scope.
 
 ## Automatic integration
 
-Put a trusted copy of `procbox.exe` on the agent's PATH. In a trusted project, run the following commands and start a fresh agent session.
+Put the trusted binary on the agent's PATH. For a Linux or WSL2 agent, run `procbox integrate install all` inside the trusted project. The generated Linux skill calls `procbox`. For a Windows agent supervising Windows commands, use the following PowerShell commands. Open a fresh agent session after installation.
 
 ~~~powershell
 procbox.exe version
@@ -38,7 +66,7 @@ Use `procbox.exe integrate remove all` to remove matching files. Substitute a si
 
 Add `--json` for an array of file states. `installed` means the file matches this build. Check the agent's PATH and project trust separately. Exit 2 means an existing file differs or a path is linked. Review it manually. A conflict blocks changes to all selected targets. Before upgrading, use the original executable to remove its unmodified skill if the new one differs.
 
-## Try it in one terminal
+## Windows quick start
 
 Download `procbox.exe` and compare `Get-FileHash .\procbox.exe` with the published SHA-256 checksum. The alpha is unsigned. You can also [build from source](#build-and-test). The executable needs no Go runtime, cloud account, MCP server or installed service.
 
@@ -70,7 +98,7 @@ Successful HTTP checks include `httpStatus` in JSON. This is a point-in-time obs
 
 Pass the ID from `start` to every named command. If another job takes the name, the old ID fails. Without an explicit ID, `wait` pins its first observation. It does not wait for a new supervisor to appear. Exit 0 means ready, 1 indicates invalid arguments or setup failure, and 2 indicates failed verification, including a missing supervisor. On failure, JSON can contain the last observed state alongside `error`. The `verified` field refers to shutdown only.
 
-### Reproduce the demo
+### Reproduce the Windows demo
 
 The terminal view shows a scripted install and a live Claude Code request. It displays selected fields from the tool events and speeds up the waits. The [launcher](examples/demo/server.js) exits after spawning its child. Copy the two files in `examples/demo` into a disposable project, install the skills and ask the agent to start `node server.js` as `web` on TCP 43173, verify ownership, then stop only that run. The demo authorizes forced cleanup of that disposable job. Run `node check-port.js` to test a fresh bind.
 
@@ -86,7 +114,7 @@ node check-port.js
 
 ## Using ProcBox with coding agents
 
-**Claude Code, Codex CLI and OpenCode each completed a live Windows smoke test** with a detached Node child. The prompt never named ProcBox. [See versions, permissions and test limitations](AGENT-TESTS.md). ProcBox cannot adopt an existing server.
+**Claude Code, Codex CLI and OpenCode** each started and stopped a detached Linux child in WSL2 from a Windows CLI using explicit commands. The earlier Windows skill tests used a prompt that omitted the tool name. [See versions, permissions and test limitations](AGENT-TESTS.md). ProcBox cannot adopt an existing server.
 
 1. Launch with `start --name web --port 5173 --json -- COMMAND ...`. Save the returned object's `id`. A successful launch reports `portState: owned`. The `verified` field applies to shutdown only.
 2. Read `status web --id RUN_ID --json`. The response is an array. Use `wait web --id RUN_ID --http /health --json` for a fresh HTTP check. If it times out, inspect `logs web --id RUN_ID --tail 20`.
@@ -101,7 +129,7 @@ node check-port.js
 | `status [NAME] [--id ID] [--json]` | Inspect jobs in the current Git worktree, or the current directory outside Git. An ID requires a name. |
 | `wait NAME [--id ID] [--http PATH] [--timeout 15s] [--json]` | Recheck TCP ownership or HTTP readiness without stopping the job. |
 | `logs NAME [--id ID] [--tail N] [--json]` | Show up to N lines of the latest 64 KiB of combined output. N can be 1 through 65536. The first or last line can be partial. |
-| `stop NAME [--id ID] [--force] [--verify] [--json]` | Try a console break, then verify. Only `--force` permits a job termination fallback on this command. |
+| `stop NAME [--id ID] [--force] [--verify] [--json]` | Try SIGTERM on Linux or a console break on Windows, then verify. Only `--force` permits a job termination fallback on this command. |
 
 | Stop exit | Meaning |
 | --- | --- |
@@ -111,13 +139,22 @@ node check-port.js
 
 ## How it works
 
+### Windows
+
 Windows assigns the new process to a [Job Object at creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute). This avoids a gap where a wrapper can spawn a child before tracking starts. The supervisor holds the job handle. Closing it, including on supervisor failure, ends the job. Ctrl+C during a foreground `run` also requests cleanup with forced fallback.
 
 The verifier reads job membership and the [IPv4 and IPv6 TCP listener tables](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable). A port number or a saved PID never grants ownership. A local, user-restricted named pipe connects commands. No persistent process registry is needed.
 
+### Linux and WSL2
+
+One supervisor becomes a child subreaper before starting the command. It reaps orphaned descendants even when a launcher exits or a child starts a new session. ProcBox matches the declared TCP listener's socket inode against job descriptors. It uses a Linux abstract Unix socket with same-user checks for control requests.
+
+For shutdown, ProcBox opens a process descriptor (pidfd) and checks that it identifies a direct child before signaling it. As parents exit, adopted children become eligible. Normal stop uses SIGTERM. Add `--force` to allow SIGKILL after a grace period. An unrelated port owner is never a termination target.
+
 ### Limits of the alpha
 
-- Native Windows x64 only. No Linux, WSL, remote Docker, external service managers or UDP tracking.
+- Windows x64 and Linux x86-64, including WSL2. Linux needs a modern kernel with pidfd and waitid support (5.4+), readable process and TCP information in `/proc`, and Unix sockets. WSL1, macOS, remote Docker, external service managers and UDP tracking are unsupported.
+- On Linux, keep the supervisor alive. An uncatchable kill or crash of the supervisor can leave children running. ProcBox cannot recover those jobs by name. An agent session ending does not automatically request a stop.
 - A free TCP listener table is a point-in-time observation. A subsequent bind can still fail. The benchmark checks actual rebinding separately.
 - Console breaks depend on sharing a console. Detached processes may require `--force`. A shell that kills its background tasks will also end ProcBox.
 - The supervisor runs trusted commands with your privileges. Its job is not a security sandbox. Restricted job nesting or denied TCP queries can prevent use. Batch shims accept simple arguments only.
@@ -125,7 +162,20 @@ The verifier reads job membership and the [IPv4 and IPv6 TCP listener tables](ht
 
 ## Build and test
 
-On Windows with Go 1.24 or newer, Git and Node 24 for the fixtures:
+Use Go 1.24 or newer, Git and Node 24 for the fixtures. On Linux or WSL2 run the following from the checkout.
+
+~~~bash
+go test ./...
+CGO_ENABLED=0 go build -trimpath -o procbox .
+node test/integrate.mjs
+node test/linux.mjs
+node test/background.mjs
+node test/ready.mjs
+node test/wait.mjs
+CASES=direct,nested,early,reuse,npm node test/compare.mjs procbox
+~~~
+
+On Windows use PowerShell.
 
 ~~~powershell
 go build -trimpath -o procbox.exe .

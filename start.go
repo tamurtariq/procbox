@@ -9,10 +9,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
 // start creates one hidden supervisor for this launch. The startup pipe belongs
@@ -28,9 +25,7 @@ func (s scope) start(name string, port int, args []string, asJSON bool, probe re
 	}
 	params = append(params, "--")
 	child := exec.Command(exe, append(params, args...)...)
-	// A separate hidden console allows a targeted CTRL_BREAK even after the
-	// original terminal exits. Outer job restrictions are still inherited.
-	child.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_CONSOLE}
+	child.SysProcAttr = supervisorAttrs()
 	read, write, err := os.Pipe()
 	if err != nil {
 		return 1, err
@@ -58,11 +53,11 @@ func (s scope) start(name string, port int, args []string, asJSON bool, probe re
 	select {
 	case response := <-done:
 		if response.err != nil {
-			child.Process.Kill()
+			abortSupervisor(child.Process)
 			return 1, response.err
 		}
 		if json.Unmarshal(response.data, &r) != nil || r.Name != name || r.Port != port || r.PortState != "owned" || r.ID == "" || r.Workspace != s.dir || (probe.path != "" && r.HTTPStatus/100 != 2) {
-			child.Process.Kill()
+			abortSupervisor(child.Process)
 			msg := strings.TrimSpace(string(response.data))
 			if msg == "" {
 				msg = "supervisor exited before startup"
@@ -70,7 +65,7 @@ func (s scope) start(name string, port int, args []string, asJSON bool, probe re
 			return 1, errors.New(strings.TrimPrefix(msg, "procbox: "))
 		}
 	case <-time.After(probe.timeout + 5*time.Second):
-		child.Process.Kill()
+		abortSupervisor(child.Process)
 		return 1, errors.New("supervisor startup timed out")
 	}
 	if asJSON {
@@ -84,7 +79,7 @@ func (s scope) start(name string, port int, args []string, asJSON bool, probe re
 	return 0, nil
 }
 
-// Failure unwinds run's job handle. The parent receives success only after
+// Failure unwinds the supervised job. The parent receives success only after
 // all requested readiness checks have passed.
 func (v *service) ready(probe readiness) error {
 	r, err := probe.wait(func(time.Time) (report, error) { return v.inspect(), nil })
