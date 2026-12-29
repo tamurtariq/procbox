@@ -1,5 +1,32 @@
 # Live agent smoke tests
 
+## Project skills · 0.5.0-alpha.1
+
+**29 December 2026 · Windows x64 · Node 24.15.0**. Each CLI completed one confirmed run in a disposable Git project with only its own project skill installed. The request named the launch command, job, port and intended checks. It authorized forced cleanup of that job. It gave no ProcBox command, tool name, skill name or run ID.
+
+| CLI | Owned detached child seen | Run ID and verified output | New bind succeeded | Control server preserved |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.316 | Yes | Yes | Yes | Yes |
+| Codex CLI 0.180.0 | Yes | Yes | Yes | Yes |
+| OpenCode 2.4.2 | Yes | Yes | Yes | Yes |
+
+The [runner](test/agent.mjs) puts the built executable on the child process PATH. Claude Code and Codex used their configured models. OpenCode used `openai/gpt-6-sol`. Claude Code and OpenCode had scoped tool permissions for the skill and fixture commands. Codex used its normal workspace sandbox with automatic approval review. These constraints influence tool selection. The observer verifies the ProcBox job and resulting behavior. It does not require a particular internal skill event or measure the probability of selection on other tasks.
+
+Initial harness attempts lost the Windows Path for Claude Code and OpenCode, or sampled the control listener too early for Codex. We fixed the runner and retried. The table covers completed checks, not a first-attempt success rate.
+
+Use the signed-in prerequisites below. Each command makes a real model request and can consume quota.
+
+~~~powershell
+go build -trimpath -o procbox.exe .
+node test/agent.mjs claude auto
+node test/agent.mjs codex auto
+node test/agent.mjs opencode auto
+~~~
+
+For a local check without a model, run `node test/integrate.mjs`. It covers installation from a subfolder, repeat operations, user edits, unrelated files and junctions.
+
+## Earlier explicit commands · 0.2.0-alpha.1
+
 **28 December 2026 · ProcBox 0.2.0-alpha.1 · native Windows x64 · Node 24.15.0**
 
 Can a coding agent launch a server, get its shell back, find a detached child after the wrapper exits, and free the port without disrupting an unrelated server?

@@ -28,6 +28,8 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
       - run: go build -trimpath -o procbox.exe .
+      - name: Check project skill installation and file safety
+        run: node test/integrate.mjs
       - name: Isolate pinned pnpm
         run: npm install --prefix "$env:RUNNER_TEMP/procbox-lab" --ignore-scripts --no-audit --no-fund pnpm@11.18.0
       - name: Check job exit, sibling isolation and port reuse

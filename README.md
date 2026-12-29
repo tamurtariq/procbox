@@ -1,6 +1,6 @@
 # ProcBox
 
-**Wait for a Windows dev server to become ready, then verify that it stopped.**
+**Let Claude Code, Codex and OpenCode start a Windows dev server, check readiness and verify shutdown.**
 
 [![Windows CI](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml/badge.svg)](https://github.com/tamurtariq/procbox/actions/workflows/windows.yml)
 [![Release](https://img.shields.io/github/v/release/tamurtariq/procbox?include_prereleases&label=download)](https://github.com/tamurtariq/procbox/releases)
@@ -8,9 +8,35 @@
 
 A coding agent can stop a launcher while its dev server keeps listening. Or the server can stop and a different process can take the same port. ProcBox tracks a Windows process tree from launch and reports these outcomes separately.
 
-![ProcBox starts a detached Node server, finds its child, verifies shutdown and shows another process binding the same TCP port](docs/procbox.gif)
+![ProcBox installs three project skills. Claude Code selects ProcBox, starts and stops a Windows server, and a fresh process rebinds the port.](docs/procbox.gif)
 
 [Download the Windows x64 alpha](https://github.com/tamurtariq/procbox/releases) · [Live agent results](AGENT-TESTS.md) · [Compare the tools](BENCHMARKS.md) · [Report a failure](https://github.com/tamurtariq/procbox/issues/new/choose)
+
+## Automatic integration
+
+Put a trusted copy of `procbox.exe` on the agent's PATH. In a trusted project, run the following commands and start a fresh agent session.
+
+~~~powershell
+procbox.exe version
+procbox.exe integrate install all
+procbox.exe integrate status all
+~~~
+
+Try a request like this in a project with a dev script that listens on port 5173.
+
+> Start npm run dev in the background on port 5173. Check that our server owns the port, then stop that run and verify the port is free.
+
+ProcBox installs a small [skill](integration/procbox/SKILL.md) that agents can select from your request. The agent decides when to use it. Ordinary shell commands are unchanged. Normal approval and workspace trust settings still apply.
+
+| Install just one | Project file |
+| --- | --- |
+| `procbox.exe integrate install claude` | [Claude Code](https://code.claude.com/docs/en/skills) · `.claude/skills/procbox/SKILL.md` |
+| `procbox.exe integrate install codex` | [Codex](https://developers.openai.com/codex/skills/) · `.agents/skills/procbox/SKILL.md` |
+| `procbox.exe integrate install opencode` | [OpenCode](https://opencode.ai/docs/skills/) · `.opencode/skills/procbox/SKILL.md` |
+
+Use `procbox.exe integrate remove all` to remove matching files. Substitute a single target to manage just that path. OpenCode can also discover the other two directories. The commands use the nearest Git worktree root or the current folder outside Git. They refuse the home and drive roots.
+
+Add `--json` for an array of file states. `installed` means the file matches this build. Check the agent's PATH and project trust separately. Exit 2 means an existing file differs or a path is linked. Review it manually. A conflict blocks changes to all selected targets. Before upgrading, use the original executable to remove its unmodified skill if the new one differs.
 
 ## Try it in one terminal
 
@@ -44,9 +70,11 @@ Successful HTTP checks include `httpStatus` in JSON. This is a point-in-time obs
 
 Pass the ID from `start` to every named command. If another job takes the name, the old ID fails. Without an explicit ID, `wait` pins its first observation. It does not wait for a new supervisor to appear. Exit 0 means ready, 1 indicates invalid arguments or setup failure, and 2 indicates failed verification, including a missing supervisor. On failure, JSON can contain the last observed state alongside `error`. The `verified` field refers to shutdown only.
 
-### Reproduce the 14-second demo
+### Reproduce the demo
 
-The recording shows scripted commands and real CLI output in a terminal view. The [example launcher](examples/demo/server.js) exits immediately, leaving its child to serve requests. A separate [Node script](examples/demo/check-port.js) checks the port by binding it again. From a checkout with `procbox.exe` at the repo root, run these commands one at a time. If startup fails, stop here and inspect the error.
+The terminal view shows a scripted install and a live Claude Code request. It displays selected fields from the tool events and speeds up the waits. The [launcher](examples/demo/server.js) exits after spawning its child. Copy the two files in `examples/demo` into a disposable project, install the skills and ask the agent to start `node server.js` as `web` on TCP 43173, verify ownership, then stop only that run. The demo authorizes forced cleanup of that disposable job. Run `node check-port.js` to test a fresh bind.
+
+To try the same lifecycle manually from a checkout with `procbox.exe` at the repo root, run these commands one at a time. If startup fails, stop here and inspect the error.
 
 ~~~powershell
 cd examples/demo
@@ -58,7 +86,7 @@ node check-port.js
 
 ## Using ProcBox with coding agents
 
-**Claude Code, Codex CLI and OpenCode each completed a live Windows smoke test** with a detached Node child. [See versions, test conditions and limitations](AGENT-TESTS.md). ProcBox has no privileged access to agent sessions and cannot adopt an existing server.
+**Claude Code, Codex CLI and OpenCode each completed a live Windows smoke test** with a detached Node child. The prompt never named ProcBox. [See versions, permissions and test limitations](AGENT-TESTS.md). ProcBox cannot adopt an existing server.
 
 1. Launch with `start --name web --port 5173 --json -- COMMAND ...`. Save the returned object's `id`. A successful launch reports `portState: owned`. The `verified` field applies to shutdown only.
 2. Read `status web --id RUN_ID --json`. The response is an array. Use `wait web --id RUN_ID --http /health --json` for a fresh HTTP check. If it times out, inspect `logs web --id RUN_ID --tail 20`.
@@ -67,6 +95,7 @@ node check-port.js
 
 | Command | Behavior |
 | --- | --- |
+| `integrate install/status/remove TARGET [--json]` | Manage the project skill for `claude`, `codex`, `opencode` or `all`. |
 | `start --name NAME --port N [--http PATH] [--timeout 15s] [--json] -- COMMAND ...` | Launch a background supervisor and wait for TCP ownership and optional HTTP readiness. |
 | `run --name NAME [--port N] -- COMMAND ...` | Launch non-interactive work in the foreground. An active descendant keeps the supervisor alive after the launcher exits. |
 | `status [NAME] [--id ID] [--json]` | Inspect jobs in the current Git worktree, or the current directory outside Git. An ID requires a name. |
@@ -107,6 +136,7 @@ node test/lifecycle.mjs
 node test/background.mjs
 node test/ready.mjs
 node test/wait.mjs
+node test/integrate.mjs
 node test/dotnet.mjs
 ~~~
 

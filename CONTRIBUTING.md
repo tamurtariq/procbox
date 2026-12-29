@@ -17,6 +17,7 @@ node test/lifecycle.mjs
 node test/background.mjs
 node test/ready.mjs
 node test/wait.mjs
+node test/integrate.mjs
 node test/dotnet.mjs
 ~~~
 

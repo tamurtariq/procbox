@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha.1
+
+- Install, inspect and remove project skills for Claude Code, Codex and OpenCode. Existing edits and linked paths block changes.
+- Add a Windows CI check for skill management and an opt-in live test that omits ProcBox from the prompt.
+- Show a real Claude Code task and an independent port check in the README.
+
 ## 0.4.0-alpha.1
 
 - Check an existing run with `wait`. A failed readiness check leaves the original job available for diagnosis.
