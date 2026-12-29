@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-alpha.1
+
+- Check an existing run with `wait`. A failed readiness check leaves the original job available for diagnosis.
+- Add optional run ID checks to named status, wait and logs. Reject empty ID arguments on all guarded commands.
+- Print the last N lines of the existing in-memory log buffer with `logs --tail N`.
+- Reject an explicitly empty `--http=` value so a missing health path cannot silently skip the HTTP check.
+
 ## 0.3.0-alpha.1
 
 - Optionally require HTTP 2xx from a loopback endpoint before `start` returns. Check job ownership on both sides of the request.

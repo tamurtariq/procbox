@@ -22,7 +22,11 @@ func (s scope) start(name string, port int, args []string, asJSON bool, probe re
 	if err != nil {
 		return 1, err
 	}
-	params := []string{"_supervise", "--name", name, "--port", strconv.Itoa(port), "--timeout", probe.timeout.String(), "--http=" + probe.path, "--"}
+	params := []string{"_supervise", "--name", name, "--port", strconv.Itoa(port), "--timeout", probe.timeout.String()}
+	if probe.path != "" {
+		params = append(params, "--http="+probe.path)
+	}
+	params = append(params, "--")
 	child := exec.Command(exe, append(params, args...)...)
 	// A separate hidden console allows a targeted CTRL_BREAK even after the
 	// original terminal exits. Outer job restrictions are still inherited.

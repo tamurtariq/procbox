@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -15,6 +16,17 @@ type readiness struct {
 }
 
 var localPath = regexp.MustCompile("^/[a-zA-Z0-9_./~-]*$")
+
+func (p *readiness) flags(f *flag.FlagSet) {
+	f.DurationVar(&p.timeout, "timeout", 15*time.Second, "readiness deadline (100ms to 10m)")
+	f.Func("http", "HTTP path on 127.0.0.1 requiring 2xx", func(path string) error {
+		if path == "" {
+			return errors.New("HTTP path must not be empty")
+		}
+		p.path = path
+		return nil
+	})
+}
 
 func (p readiness) validate() error {
 	if p.timeout < 100*time.Millisecond || p.timeout > 10*time.Minute {

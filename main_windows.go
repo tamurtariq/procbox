@@ -10,12 +10,13 @@ import (
 	"time"
 )
 
-const version = "0.3.0-alpha.1"
+const version = "0.4.0-alpha.1"
 const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
 	"  procbox start --name web --port 5173 [--http /health] [--timeout 15s] [--json] -- npm run dev\n" +
 	"  procbox run --name web [--port 5173] -- npm run dev\n" +
-	"  procbox status [name] [--json]\n" +
-	"  procbox logs NAME [--json]\n" +
+	"  procbox status [name] [--id RUN_ID] [--json]\n" +
+	"  procbox wait NAME [--id RUN_ID] [--http /health] [--timeout 15s] [--json]\n" +
+	"  procbox logs NAME [--id RUN_ID] [--tail N] [--json]\n" +
 	"  procbox stop NAME [--id RUN_ID] [--force] [--verify] [--json]\n\n" +
 	"start checks TCP ownership and optionally waits for a loopback HTTP 2xx.\n" +
 	"run stays in the foreground.\n" +
@@ -44,8 +45,7 @@ func cli(args []string) (int, error) {
 		var asJSON bool
 		var probe readiness
 		if action != "run" {
-			f.DurationVar(&probe.timeout, "timeout", 15*time.Second, "startup deadline (100ms to 10m)")
-			f.StringVar(&probe.path, "http", "", "HTTP path on 127.0.0.1 requiring 2xx")
+			probe.flags(f)
 		}
 		if action == "start" {
 			f.BoolVar(&asJSON, "json", false, "machine-readable startup report")
@@ -69,7 +69,7 @@ func cli(args []string) (int, error) {
 		}
 		return s.run(*name, *port, f.Args(), action == "_supervise", probe)
 	}
-	if action != "status" && action != "stop" && action != "logs" {
+	if action != "status" && action != "stop" && action != "logs" && action != "wait" {
 		return 1, errors.New(usage)
 	}
 	var name string
@@ -79,9 +79,24 @@ func cli(args []string) (int, error) {
 	}
 	asJSON := f.Bool("json", false, "machine-readable output")
 	q := request{Action: action}
+	var probe readiness
+	var lines int
+	f.Func("id", "require this run ID", func(id string) error {
+		if id == "" {
+			return errors.New("run ID must not be empty")
+		}
+		q.ID = id
+		return nil
+	})
+	if action == "wait" {
+		q.Action = "status"
+		probe.flags(f)
+	}
+	if action == "logs" {
+		f.IntVar(&lines, "tail", maxLog, "maximum lines to print")
+	}
 	if action == "stop" {
 		f.BoolVar(&q.Force, "force", false, "allow forced shutdown of owned processes")
-		f.StringVar(&q.ID, "id", "", "require this run ID")
 		f.Bool("verify", true, "always enabled")
 	}
 	if err = f.Parse(args); err != nil {
@@ -93,8 +108,16 @@ func cli(args []string) (int, error) {
 		return 1, errors.New("unexpected arguments")
 	}
 	names := []string{name}
+	if action == "logs" && (lines < 1 || lines > maxLog) {
+		return 1, fmt.Errorf("--tail must be between 1 and %d", maxLog)
+	}
+	if action == "wait" {
+		if err := probe.validate(); err != nil {
+			return 1, err
+		}
+	}
 	if name == "" {
-		if action != "status" {
+		if action != "status" || q.ID != "" {
 			return 1, errors.New("service name required")
 		}
 		names, err = s.names()
@@ -105,9 +128,31 @@ func cli(args []string) (int, error) {
 	reports := []report{}
 	code := 0
 	for _, n := range names {
-		r, err := s.call(n, q)
-		if err != nil {
-			return 1, err
+		var r report
+		if action == "wait" {
+			r, err = probe.wait(func(deadline time.Time) (report, error) {
+				return s.callUntil(n, q, deadline)
+			})
+			if err != nil {
+				r.Name = n
+				r.Error = err.Error()
+				if r.ID == "" {
+					r.Active = -1
+					r.PortState = "unknown"
+				}
+			}
+		} else {
+			r, err = s.call(n, q)
+			if err != nil {
+				return 1, err
+			}
+		}
+		if action == "logs" {
+			if r.Error != "" {
+				r.Log = ""
+			} else {
+				r.Log = lastLines(r.Log, lines)
+			}
 		}
 		if r.Error != "" || action == "stop" && !r.Verified {
 			code = 2
@@ -127,9 +172,15 @@ func cli(args []string) (int, error) {
 	for _, r := range reports {
 		if action == "logs" {
 			fmt.Print(r.Log)
+			if r.Error != "" {
+				fmt.Fprintln(os.Stderr, r.Error)
+			}
 			continue
 		}
 		fmt.Printf("%s  id=%s  active=%d  pids=%v  tcp=%d (%s)", r.Name, r.ID, r.Active, r.PIDs, r.Port, r.PortState)
+		if r.HTTPStatus != 0 {
+			fmt.Printf("  http=%d", r.HTTPStatus)
+		}
 		if action == "stop" {
 			fmt.Printf("  verified=%t  forced=%t", r.Verified, r.Forced)
 		}
