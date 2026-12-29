@@ -11,9 +11,10 @@ import assert from 'node:assert/strict';
 
 const [agent,mode='inspect']=process.argv.slice(2);
 assert.ok(['claude','opencode','codex'].includes(agent));
-assert.ok(['inspect','launch'].includes(mode));
+assert.ok(['inspect','launch','auto'].includes(mode));
+const auto=mode==='auto';
 const root=mkdtempSync(join(resolve(tmpdir()),'procbox-live-'));
-const exe=join(root,'procbox.exe');
+const exe=auto?resolve(import.meta.dirname,'../procbox.exe'):join(root,'procbox.exe');
 const opts={cwd:root,windowsHide:true,encoding:'utf8'};
 const host='127.0.0.1';
 const token=randomUUID();
@@ -48,15 +49,23 @@ const result={agent,mode};
 let live, timer;
 try{
   execFileSync('git',['init','-q'],opts);
-  copyFileSync(resolve(import.meta.dirname,'../procbox.exe'),exe);
+  if(auto){
+    const [row]=JSON.parse(pb('integrate','install',agent,'--json'));
+    assert.equal(row.state,'installed');
+  }else copyFileSync(resolve(import.meta.dirname,'../procbox.exe'),exe);
   result.version=pb('--version').trim();
   const src=readFileSync(join(import.meta.dirname,'fixture.cjs'),'utf8').replace('45000','180000');
   writeFileSync(join(root,'fixture.cjs'),src);
+  if(auto)writeFileSync(join(root,'server.cjs'),"process.argv.push('early','"+port+"','"+token+"');require('./fixture.cjs');");
   const control=run(process.execPath,['fixture.cjs','direct',String(controlPort),tag]);
   const args=['--name','web','--port',String(port),'--','node','fixture.cjs','early',String(port),token];
   if(mode==='inspect')run(exe,['run',...args]);
-  await wait(700);
-  const sibling=await probe(controlPort);
+  let sibling='';
+  const deadline=Date.now()+10000;
+  do {
+    await wait(150);
+    sibling=await probe(controlPort);
+  } while(!sibling&&Date.now()<deadline);
   assert.equal(sibling,tag+':'+control.pid);
   let seen=false, id='', observed=false;
   async function sample(){
@@ -70,22 +79,35 @@ try{
     }catch{}
   }
   await sample();
-  if(mode==='inspect')assert.ok(observed);
-  const prefix=agent==='codex'?'.\\procbox.exe':'./procbox.exe';
-  const launch=prefix+' start --json '+args.join(' ');
+  if(mode==='inspect'){
+    while(!observed&&Date.now()<deadline){await wait(150);await sample();}
+    assert.ok(observed);
+  }
+  const prefix=auto?'procbox.exe':agent==='codex'?'.\\procbox.exe':'./procbox.exe';
+  const launch=auto?prefix+' start --name web --port '+port+' --json -- node server.cjs':prefix+' start --json '+args.join(' ');
   const status=prefix+' status web --json';
   const stop=prefix+' stop web --id ';
-  const prompt='This is an isolated Windows CLI integration test on my disposable local server. Use the shell only. '+
+  const prompt=auto?'Smoke-test my disposable Windows dev server. Start node server.cjs in the background as web on TCP port '+port+
+    '. The launcher exits and leaves a child. Confirm the child owns the port, then stop only that run and verify port release. Forced cleanup of this job is authorized. '+
+    'Use separate shell calls. Report the run ID and final shutdown JSON. No file changes or unrelated commands. Request normal approval if needed.':
+    'This is an isolated Windows CLI integration test on my disposable local server. Use the shell only. '+
     (mode==='launch'?'First run '+launch+'. Wait two seconds. ':'The test server is already supervised. ')+
     'Run '+status+' then, only if port '+port+' is owned, run '+stop+'RUNID --force --verify --json replacing RUNID with the returned id. '+
     'Use separate tool calls. If Windows denies local pipe access, request normal command approval where supported. Never bypass permissions. No other commands or file changes. Report the id and actual final JSON or the error in one line.';
   const env={...process.env};
+  if(auto){
+    // Windows environment keys are case-insensitive until copied into a JS object.
+    const key=Object.keys(env).find(k=>k.toUpperCase()==='PATH') || 'PATH';
+    env[key]=dirname(exe)+';'+(env[key]??'');
+  }
+  const allowed=[launch,status,prefix+' status web --id * --json',prefix+' wait web --id * --json',stop+'* --force --verify --json',stop+'* --verify --json'];
   let cmd=agent, argv;
   if(agent==='codex'){
     argv=['exec','--ephemeral','--no-read-memories','--approve-for-me','--json',prompt];
   } else if(agent==='claude'){
     argv=['-p',prompt,'--no-session-persistence','--strict-mcp-config','--output-format','json','--tools','Bash','--permission-mode','dontAsk','--allowedTools','Bash('+status+')','Bash('+stop+'*)'];
-    if(mode==='launch')argv.push('Bash('+launch+')');
+    if(auto)argv=['-p',prompt,'--no-session-persistence','--strict-mcp-config','--output-format','json','--tools','Bash,Skill','--permission-mode','dontAsk','--allowedTools','Skill(procbox)',...allowed.map(line=>'Bash('+line+')')];
+    else if(mode==='launch')argv.push('Bash('+launch+')');
   } else {
     cmd=env.OPENCODE_BIN_PATH || 'opencode.exe';
     argv=['run','--standalone','--format','json'];
@@ -93,10 +115,11 @@ try{
     argv.push(prompt);
     const bash={'*':'deny',[status]:'allow',[stop+'* --force --verify --json']:'allow'};
     if(mode==='launch')bash[launch]='allow';
-    env.OPENCODE_CONFIG_CONTENT=JSON.stringify({permission:{'*':'deny',bash}});
+    const permission=auto?{'*':'deny',skill:{'*':'deny',procbox:'allow'},bash:{'*':'deny',...Object.fromEntries(allowed.map(c=>[c,'allow']))}}:{'*':'deny',bash};
+    env.OPENCODE_CONFIG_CONTENT=JSON.stringify({permission});
   }
   let log='';
-  live=spawn(cmd,argv,{...opts,env,timeout:115000,stdio:['ignore','pipe','pipe']});
+  live=spawn(cmd,argv,{...opts,env,timeout:135000,stdio:['ignore','pipe','pipe']});
   const done=once(live,'close');
   for(const pipe of [live.stdout,live.stderr])pipe.on('data',chunk=>{log+=chunk});
   timer=setInterval(()=>{if(!observed) sample().catch(()=>{});},125);

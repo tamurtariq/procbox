@@ -97,7 +97,10 @@ async function test(tool,scenario){
       stop=()=>cmd(exe,['stop','web','--verify','--force','--json']).done;
     } else throw Error('Unknown tool '+tool);
     if(started.code)console.error('start:',started);
-    const before=await waitFor(()=>ask(port));
+    // Cold package-manager startup can exceed 5.5s on Windows. Allow the
+    // standard 15s startup budget without changing any shutdown checks.
+    const packageScript=scenario==='npm'||scenario==='pnpm';
+    const before=await waitFor(()=>ask(port),packageScript?15000:5500);
     assert.ok(before.startsWith(id+':'));
     await sleep(350);
     if(tool==='procbox'){

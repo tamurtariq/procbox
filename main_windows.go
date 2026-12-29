@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-const version = "0.4.0-alpha.1"
+const version = "0.5.0-alpha.1"
 const usage = "ProcBox " + version + " | Windows dev server supervision\n\n" +
+	"  procbox integrate install|status|remove claude|codex|opencode|all [--json]\n" +
 	"  procbox start --name web --port 5173 [--http /health] [--timeout 15s] [--json] -- npm run dev\n" +
 	"  procbox run --name web [--port 5173] -- npm run dev\n" +
 	"  procbox status [name] [--id RUN_ID] [--json]\n" +
@@ -38,6 +39,9 @@ func cli(args []string) (int, error) {
 	}
 	action := args[0]
 	args = args[1:]
+	if action == "integrate" {
+		return integrate(s.dir, args)
+	}
 	f := flag.NewFlagSet(action, flag.ContinueOnError)
 	if action == "run" || action == "start" || action == "_supervise" {
 		name := f.String("name", "", "service name")
