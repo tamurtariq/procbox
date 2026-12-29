@@ -43,7 +43,7 @@ jobs:
               throw 'Incomplete CodeQL analysis'
             }
             foreach ($result in $run.results) {
-              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri)"
+              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri) at line $($result.locations[0].physicalLocation.region.startLine)"
             }
             if ($run.results.Count) { throw "Found $($run.results.Count) CodeQL result(s). Review the scan log." }
           }
@@ -81,7 +81,7 @@ jobs:
               throw 'Incomplete CodeQL analysis'
             }
             foreach ($result in $run.results) {
-              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri)"
+              Write-Host "Finding $($result.ruleId) in $($result.locations[0].physicalLocation.artifactLocation.uri) at line $($result.locations[0].physicalLocation.region.startLine)"
             }
             if ($run.results.Count) { throw "Found $($run.results.Count) CodeQL result(s). Review the scan log." }
           }

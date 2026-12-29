@@ -9,14 +9,19 @@ permissions:
 
 jobs:
   verify:
-    needs: linux
+    needs: [windows, linux]
     if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both integration suites
+        run: |
+          test "${{ needs.windows.result }}" = success
+          test "${{ needs.linux.result }}" = success
+  windows:
+    name: Windows integration
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
-      - name: Require Linux integration
-        if: needs.linux.result != 'success'
-        run: throw 'Linux integration did not pass'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false

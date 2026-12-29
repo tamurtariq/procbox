@@ -12,7 +12,7 @@
 
 The [Linux observer](test/wsl-observer.py) forks a Python listener into a new session, checks that its launcher has exited, matches the listener PID to the reported job, and compares the observed ID with the client's output. After the client finishes, it attempts a real bind and checks a separate control server before fallback cleanup. The [runner](test/wsl-agent.mjs) uses restricted fixture commands for Claude and OpenCode, normal workspace review for Codex, and the configured models (OpenCode used `openai/gpt-6-sol`).
 
-Early Codex and OpenCode runs returned successful stop reports, but the observer missed the IDs. Resolving Windows short directory names before launching the observer fixed the worktree mismatch. Only fully observed runs count. These smoke tests establish interoperability for this workflow. They do not measure automatic skill selection in Linux-native agent sessions.
+Early Codex and OpenCode runs returned successful stop reports, but the observer missed the IDs. Both passed after we resolved Windows short directory names before launching the observer. A later Codex run did not produce a verified job. Its retry passed. Only fully observed runs count. These smoke tests establish interoperability for this workflow. They do not measure reliability or automatic skill selection in Linux-native agent sessions.
 
 From Windows with Ubuntu on WSL2, Python 3 in Ubuntu and the signed-in clients on Windows, build the Linux binary first. The fixture mode is free. The three named commands send requests to your configured providers and consume quota.
 

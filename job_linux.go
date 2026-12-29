@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -87,6 +88,16 @@ func (j *job) reap() (bool, error) {
 	}
 }
 
+// Linux pid_t is signed. Keep IDs positive and representable in both
+// the report's uint32 and the int passed to pidfd_open.
+func parsePID(field string) (uint32, error) {
+	n, err := strconv.ParseUint(field, 10, 64)
+	if err != nil || n == 0 || n > math.MaxInt32 {
+		return 0, errors.New("invalid PID in Linux process table")
+	}
+	return uint32(n), nil
+}
+
 // Enumerate every thread's children. A snapshot can race with a reparent.
 // Only ECHILD from wait4 can certify that the whole launch is gone.
 func (j *job) pids() ([]uint32, error) {
@@ -115,13 +126,13 @@ func (j *job) pids() ([]uint32, error) {
 					return nil, err
 				}
 				for _, field := range strings.Fields(string(data)) {
-					pid, err := strconv.ParseUint(field, 10, 32)
+					pid, err := parsePID(field)
 					if err != nil {
 						return nil, err
 					}
-					if !seen[uint32(pid)] {
-						seen[uint32(pid)] = true
-						ids = append(ids, uint32(pid))
+					if !seen[pid] {
+						seen[pid] = true
+						ids = append(ids, pid)
 					}
 				}
 			}
@@ -139,6 +150,9 @@ func (j *job) pids() ([]uint32, error) {
 // eligible only after their parent exits and the kernel reparents them.
 func signalChildren(ids []uint32, sig unix.Signal, termSent map[uint32]bool) error {
 	for _, pid := range ids {
+		if pid == 0 || pid > math.MaxInt32 {
+			return errors.New("invalid process ID for pidfd")
+		}
 		if sig == unix.SIGTERM && termSent[pid] {
 			continue
 		}
